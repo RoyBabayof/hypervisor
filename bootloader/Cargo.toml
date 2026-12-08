@@ -3,9 +3,11 @@ name = "bootloader"
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
-uefi-raw = "0.17.0"
+[workspace]
+members = ["uefi_macros"]
 
+[dependencies]
+uefi-raw = "0.18.0"
 
 #remove test, was causing problem with the panic handler
 [[bin]]
@@ -13,3 +15,4 @@ name = "bootloader"
 path = "src/main.rs"
 test = false 
 bench = false
+

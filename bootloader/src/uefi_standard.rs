@@ -7,7 +7,7 @@
 pub mod uefi {
     use crate::types::*;
     use core::ffi::c_void;
-    use core::ptr::{null, null_mut};
+    use core::ptr::{NonNull, null, null_mut};
 
     use uefi_raw::{Char16, Guid, Status, guid};
 
@@ -20,8 +20,6 @@ pub mod uefi {
     const LOADED_IMAGE_GUID: Guid = guid!("5b1b31a1-9562-11d2-8e3f-00a0c969723b");
 
     use uefi_raw::protocol::console::{SimpleTextInputProtocol, SimpleTextOutputProtocol};
-    pub type Handle = *mut c_void;
-
     // Using uefi_raw to define boot and runtime tables (two extremly big structs representing services avialble);
     use uefi_raw::table::{boot, runtime};
 
@@ -36,10 +34,11 @@ pub mod uefi {
         }};
     }
 
+    pub type Handle = *mut Option<NonNull<c_void>>;
     #[repr(C)]
     pub struct EfiConfigurationTable {
         vendor_guid: Guid,
-        vendor_table: *mut c_void,
+        vendor_table: Handle,
     }
 
     #[repr(C)]
@@ -56,11 +55,11 @@ pub mod uefi {
         header: EfiTableHeader,
         firmware_vendor: *const Char16,
         firmware_revision: u32,
-        console_in_handle: *mut c_void,
+        console_in_handle: Handle,
         con_in: *mut SimpleTextInputProtocol,
-        console_out_handle: *mut c_void,
+        console_out_handle: Handle,
         con_out: *mut SimpleTextOutputProtocol,
-        standard_error_handle: *mut c_void,
+        standard_error_handle: Handle,
         std_err: *mut SimpleTextOutputProtocol,
         runtime_services: *mut runtime::RuntimeServices,
         pub boot_services: *mut boot::BootServices,
