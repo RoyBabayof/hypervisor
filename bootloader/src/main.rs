@@ -3,6 +3,7 @@
 #![no_std] // no_std is needed because the standard library is used via a dynamic linker, that is not yet accessible
 #[macro_use]
 mod uefi_standard;
+mod allocator;
 mod types;
 
 use uefi_raw::Status;
