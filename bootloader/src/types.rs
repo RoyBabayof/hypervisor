@@ -142,18 +142,22 @@ impl From<StatusE> for Status {
     }
 }
 
+extern crate alloc;
+use crate::allocator::*;
+use alloc::vec::Vec;
+
 const STRING_BUFFER_SIZE: usize = 512;
 //
 
 pub struct EfiStringBuffer {
     char_amount: usize,
-    buffer: [u16; STRING_BUFFER_SIZE],
+    buffer: Vec<u16>,
 }
 impl EfiStringBuffer {
     pub fn new() -> Self {
         Self {
             char_amount: (STRING_BUFFER_SIZE),
-            buffer: ([0; STRING_BUFFER_SIZE]),
+            buffer: Vec::with_capacity(STRING_BUFFER_SIZE),
         }
     }
     pub fn len(&self) {

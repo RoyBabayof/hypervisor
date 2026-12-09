@@ -6,10 +6,11 @@ mod uefi_standard;
 mod allocator;
 mod types;
 
+use core::cell::UnsafeCell;
 use uefi_raw::Status;
 use uefi_standard::uefi::*;
 
-use core::panic::PanicInfo;
+use core::{panic::PanicInfo, ptr::NonNull};
 
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
@@ -18,6 +19,9 @@ fn panic(_info: &PanicInfo) -> ! {
     }
 }
 
+// Create a static refrence
+static mut SYSTEM_TABLE: Option<&SystemTable> = Option::None;
+
 #[unsafe(no_mangle)]
 // use extern efiapi to use the standard UEFI ABI
 unsafe extern "efiapi" fn efi_main(
@@ -25,6 +29,7 @@ unsafe extern "efiapi" fn efi_main(
     system_table: *const SystemTable,
 ) -> Status {
     let deref_system_table = unsafe { &*system_table };
+    unsafe { SYSTEM_TABLE = Some(deref_system_table) };
 
     if deref_system_table.clear_screen().is_err() {
         deref_system_table.print("Unable to clear screen").unwrap();

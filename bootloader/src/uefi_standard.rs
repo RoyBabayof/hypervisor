@@ -115,4 +115,6 @@ pub mod uefi {
             Ok(StatusS::SUCCESS)
         }
     }
+    unsafe impl Send for SystemTable {}
+    unsafe impl Sync for SystemTable {}
 }
