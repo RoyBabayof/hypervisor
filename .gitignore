@@ -2,4 +2,4 @@
 *.lock*
 *.env
 *OVMF*
-.gitingore
+.gitignore
