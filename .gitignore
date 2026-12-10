@@ -1,5 +1,0 @@
-*/target*
-*.lock*
-*.env
-*OVMF*
-.gitignore
