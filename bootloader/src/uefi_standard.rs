@@ -115,6 +115,7 @@ pub mod uefi {
             Ok(StatusS::SUCCESS)
         }
     }
+    // Tell the compiler SystemTable is thread safe (its not)
     unsafe impl Send for SystemTable {}
     unsafe impl Sync for SystemTable {}
 }
