@@ -3,14 +3,25 @@
 
 // All modules under uefi are layedout in memory by c ABI
 
+use core::fmt::Write;
+
+use uefi_raw::table::system::SystemTable;
+
 #[macro_use]
 pub mod uefi {
     use crate::types::*;
     use core::ffi::c_void;
     use core::ptr::{NonNull, null, null_mut};
 
+    use core::cell::UnsafeCell;
+    use core::sync::atomic::{AtomicBool, Ordering};
     use uefi_raw::{Char16, Guid, Status, guid};
 
+    use uefi_raw::protocol::console::{SimpleTextInputProtocol, SimpleTextOutputProtocol};
+    // Using uefi_raw to define boot and runtime tables (two extremly big structs representing services avialble);
+    use uefi_raw::table::{boot, runtime};
+
+    use core::fmt::Write;
     // call macro to constract guid struct in the way the create
     // wants; guid is 16 bytes, doesn't matter to the firmware how you
     // constructed them, unclear why guid struct is not a 16 byte
@@ -18,10 +29,6 @@ pub mod uefi {
 
     // we load the guid representing the LOADED_IMAGE function
     const LOADED_IMAGE_GUID: Guid = guid!("5b1b31a1-9562-11d2-8e3f-00a0c969723b");
-
-    use uefi_raw::protocol::console::{SimpleTextInputProtocol, SimpleTextOutputProtocol};
-    // Using uefi_raw to define boot and runtime tables (two extremly big structs representing services avialble);
-    use uefi_raw::table::{boot, runtime};
 
     macro_rules! resultify_status {
         ($x:expr) => {{
@@ -81,7 +88,6 @@ pub mod uefi {
                 ))
             }
         }
-
         pub fn stall(&self, seconds: usize) -> Result<StatusS, Status> {
             unsafe { resultify_status!(((*self.boot_services).stall)(seconds * 1000000)) }
         }
@@ -118,4 +124,14 @@ pub mod uefi {
     // Tell the compiler SystemTable is thread safe (its not)
     unsafe impl Send for SystemTable {}
     unsafe impl Sync for SystemTable {}
+
+    // Wrap print function into write trait to unlock format capabillties
+    impl Write for SystemTable {
+        fn write_str(&mut self, s: &str) -> core::fmt::Result {
+            match self.print(s) {
+                Ok(_) => Ok(()),
+                Err(_) => Err(core::fmt::Error),
+            }
+        }
+    }
 }

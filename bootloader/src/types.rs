@@ -3,7 +3,8 @@ macro_rules! derive_enum {
 }
 
 // This enum was modified from the uefi_raw crate to fit better inside a Result type wrapper
-use uefi_raw::{Char16, Status, newtype_enum};
+use core::cell::UnsafeCell;
+use uefi_raw::{Char16, Status, newtype_enum, table::system::SystemTable};
 newtype_enum! {
 /// UEFI uses status codes in order to report successes, errors, and warnings.
 ///
@@ -151,13 +152,13 @@ const STRING_BUFFER_SIZE: usize = 512;
 
 pub struct EfiStringBuffer {
     char_amount: usize,
-    buffer: Vec<u16>,
+    buffer: [u16; STRING_BUFFER_SIZE],
 }
 impl EfiStringBuffer {
     pub fn new() -> Self {
         Self {
             char_amount: (STRING_BUFFER_SIZE),
-            buffer: Vec::with_capacity(STRING_BUFFER_SIZE),
+            buffer: [0; STRING_BUFFER_SIZE],
         }
     }
     pub fn len(&self) {
@@ -175,5 +176,8 @@ impl EfiStringBuffer {
                 break; // Stop once `text` runs out of characters
             }
         }
+    }
+    pub fn get_buf(&self) -> [u16; STRING_BUFFER_SIZE] {
+        self.buffer
     }
 }
