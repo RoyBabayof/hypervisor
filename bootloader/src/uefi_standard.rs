@@ -3,18 +3,12 @@
 
 // All modules under uefi are layedout in memory by c ABI
 
-use core::fmt::Write;
-
-use uefi_raw::table::system::SystemTable;
-
 #[macro_use]
 pub mod uefi {
     use crate::types::*;
     use core::ffi::c_void;
     use core::ptr::{NonNull, null, null_mut};
 
-    use core::cell::UnsafeCell;
-    use core::sync::atomic::{AtomicBool, Ordering};
     use uefi_raw::{Char16, Guid, Status, guid};
 
     use uefi_raw::protocol::console::{SimpleTextInputProtocol, SimpleTextOutputProtocol};

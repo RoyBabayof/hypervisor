@@ -177,7 +177,4 @@ impl EfiStringBuffer {
             }
         }
     }
-    pub fn get_buf(&self) -> [u16; STRING_BUFFER_SIZE] {
-        self.buffer
-    }
 }

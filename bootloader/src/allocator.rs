@@ -2,94 +2,95 @@
 /// Thus it cannot be its own library (it wraps the allocation methods given by the SystemTable)
 use crate::SYSTEM_TABLE;
 use crate::types::StatusS;
-use crate::uefi_standard::uefi::SystemTable;
 use core::{
     alloc::{self, Allocator, GlobalAlloc},
     ptr::{NonNull, null_mut},
 };
-use core::{mem, ptr, slice};
+use core::{mem, slice};
 use uefi_raw::Status;
-use uefi_raw::table::boot::{MemoryType, PAGE_SIZE};
+use uefi_raw::table::boot::PAGE_SIZE;
 
 // system_table lifetime is enforced by 'a
-pub struct EfiAlloc<'a> {
+pub struct EfiAlloc {
     memory_type: uefi_raw::table::boot::MemoryType,
     allocation_type: uefi_raw::table::boot::AllocateType,
-    system_table: Option<&'a SystemTable>,
 }
-unsafe impl<'a> Sync for EfiAlloc<'a> {}
+unsafe impl Sync for EfiAlloc {}
 
 #[global_allocator]
 pub static ALLOCATOR: EfiAlloc = EfiAlloc {
-    memory_type: uefi_raw::table::boot::MemoryType::LOADER_CODE,
+    memory_type: uefi_raw::table::boot::MemoryType::LOADER_DATA,
     allocation_type: uefi_raw::table::boot::AllocateType::ANY_PAGES,
-    system_table: unsafe { (SYSTEM_TABLE) },
 };
+
+impl EfiAlloc {
+    pub fn get_page_amount(&self, size: usize) -> Option<usize> {
+        if size < PAGE_SIZE {
+            Some(1)
+        } else if size < (PAGE_SIZE * 2) {
+            Some(2)
+        } else if size < PAGE_SIZE * 4 {
+            Some(4)
+        } else if size < PAGE_SIZE * 16 {
+            Some(16)
+        } else if size < PAGE_SIZE * 64 {
+            Some(64)
+        } else {
+            None
+        }
+    }
+}
 
 /// Seems like implementing GlobalAlloc is problematic for a few reasons
 /// I need to use the allocation choices given to me as a service by the
 /// system table, but i can't do that because all of EfiAlloc needs to
 /// initlize at compile time which isn't possible in the current layout
-unsafe impl<'a> Allocator for EfiAlloc<'a> {
-    fn allocate(
-        &self,
-        layout: core::alloc::Layout,
-    ) -> Result<NonNull<[u8]>, core::alloc::AllocError> {
-        // todo!() REMOVE ALL PRINTS
-        self.system_table.unwrap().print("Starting allocation!!!");
-        self.system_table.unwrap().stall(2);
-        if self.system_table.is_none() {
-            // todo!() remove debug print
-            self.system_table.unwrap().print("unable to allocate");
-            return Err(core::alloc::AllocError);
-        }
-        // todo!() USE SOMETHING CHEAPER THEN DIVISION
-        let page_amount: usize = layout.size() / PAGE_SIZE;
-        let memory: Option<*mut u64> = Option::None;
-
-        let result = resultify_status!(unsafe {
-            ((*self.system_table.unwrap().boot_services).allocate_pages)(
-                self.allocation_type,
-                self.memory_type,
-                page_amount,
-                memory.unwrap(),
-            )
-        });
-        if result.is_ok() {
-            // todo!() remove debug print
-            self.system_table.unwrap().print("ALLOCATED!!!!!");
-            Ok(unsafe {
-                NonNull::new(slice::from_raw_parts_mut(
-                    memory.unwrap().cast::<u8>(),
-                    mem::size_of::<u8>(),
-                ))
-            }
-            .unwrap())
-        } else {
-            // todo!() remove debug print
-            self.system_table.unwrap().print("unable to allocate");
-            Err(core::alloc::AllocError)
-        }
-    }
-    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: core::alloc::Layout) {
-        let memory: u64 = ptr.addr().get() as u64;
-        // todo!() USE SOMETHING CHEAPER THEN DIVISION
-        let page_amount: usize = layout.size() / PAGE_SIZE;
-        unsafe { ((*self.system_table.unwrap().boot_services).free_pages)(memory, page_amount) };
-    }
-}
 
 // Wrap allocator trait into global
-unsafe impl<'a> GlobalAlloc for EfiAlloc<'a> {
+unsafe impl GlobalAlloc for EfiAlloc {
     unsafe fn alloc(&self, layout: alloc::Layout) -> *mut u8 {
-        match self.allocate(layout) {
-            Ok(ptr) => ptr.as_ptr() as *mut u8,
-            Err(_) => ptr::null_mut(),
+        unsafe {
+            SYSTEM_TABLE.get_unchecked().print("Starting allocation!!!");
+            SYSTEM_TABLE.get_unchecked().stall(2);
         }
+        // todo!() USE SOMETHING CHEAPER THEN DIVISION
+        let mut page_amount: Option<usize> = self.get_page_amount(layout.size());
+        if page_amount.is_none() {
+            page_amount = Some(layout.size() / PAGE_SIZE)
+        }
+        // Giving null
+        let memory: *mut u64 = null_mut();
+
+        unsafe {
+            SYSTEM_TABLE.get_unchecked().print("Starting allocation 2");
+            SYSTEM_TABLE.get_unchecked().stall(2);
+        }
+
+        let result = resultify_status!(unsafe {
+            ((*SYSTEM_TABLE.get_unchecked().boot_services).allocate_pages)(
+                self.allocation_type,
+                self.memory_type,
+                page_amount.unwrap(),
+                memory,
+            )
+        });
+
+        unsafe {
+            SYSTEM_TABLE.get_unchecked().print("Allocated memory");
+            SYSTEM_TABLE.get_unchecked().stall(2);
+        }
+
+        memory.cast::<u8>()
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: alloc::Layout) {
-        if let Some(non_null) = NonNull::new(ptr) {
-            unsafe { self.deallocate(non_null, layout) };
+        let memory: u64 = ptr.addr() as u64;
+        // todo!() USE SOMETHING CHEAPER THEN DIVISION
+        let mut page_amount: Option<usize> = self.get_page_amount(layout.size());
+        if page_amount.is_none() {
+            page_amount = Some(layout.size() / PAGE_SIZE)
         }
+        unsafe {
+            ((*SYSTEM_TABLE.get_unchecked().boot_services).free_pages)(memory, page_amount.unwrap())
+        };
     }
 }
