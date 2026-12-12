@@ -3,14 +3,14 @@
 use crate::SYSTEM_TABLE;
 use crate::types::StatusS;
 use core::{
-    alloc::{self, Allocator, GlobalAlloc},
-    ptr::{NonNull, null_mut},
+    alloc::{self, GlobalAlloc},
+    ptr::null_mut,
 };
-use core::{mem, slice};
 use uefi_raw::Status;
 use uefi_raw::table::boot::PAGE_SIZE;
 
 // system_table lifetime is enforced by 'a
+#[repr(C, align(8))]
 pub struct EfiAlloc {
     memory_type: uefi_raw::table::boot::MemoryType,
     allocation_type: uefi_raw::table::boot::AllocateType,
@@ -49,48 +49,27 @@ impl EfiAlloc {
 // Wrap allocator trait into global
 unsafe impl GlobalAlloc for EfiAlloc {
     unsafe fn alloc(&self, layout: alloc::Layout) -> *mut u8 {
-        unsafe {
-            SYSTEM_TABLE.get_unchecked().print("Starting allocation!!!");
-            SYSTEM_TABLE.get_unchecked().stall(2);
-        }
-        // todo!() USE SOMETHING CHEAPER THEN DIVISION
-        let mut page_amount: Option<usize> = self.get_page_amount(layout.size());
-        if page_amount.is_none() {
-            page_amount = Some(layout.size() / PAGE_SIZE)
-        }
         // Giving null
-        let memory: *mut u64 = null_mut();
-
-        unsafe {
-            SYSTEM_TABLE.get_unchecked().print("Starting allocation 2");
-            SYSTEM_TABLE.get_unchecked().stall(2);
-        }
+        let mut memory: *mut u8 = null_mut();
 
         let result = resultify_status!(unsafe {
-            ((*SYSTEM_TABLE.get_unchecked().boot_services).allocate_pages)(
-                self.allocation_type,
+            ((*SYSTEM_TABLE.get_unchecked().boot_services).allocate_pool)(
                 self.memory_type,
-                page_amount.unwrap(),
-                memory,
+                layout.size(),
+                &mut memory,
             )
         });
-
-        unsafe {
-            SYSTEM_TABLE.get_unchecked().print("Allocated memory");
-            SYSTEM_TABLE.get_unchecked().stall(2);
+        if result.is_err() {
+            unsafe {
+                SYSTEM_TABLE
+                    .get_unchecked()
+                    .print("Error allocating memory");
+                SYSTEM_TABLE.get_unchecked().stall(2);
+            }
         }
-
-        memory.cast::<u8>()
+        memory
     }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: alloc::Layout) {
-        let memory: u64 = ptr.addr() as u64;
-        // todo!() USE SOMETHING CHEAPER THEN DIVISION
-        let mut page_amount: Option<usize> = self.get_page_amount(layout.size());
-        if page_amount.is_none() {
-            page_amount = Some(layout.size() / PAGE_SIZE)
-        }
-        unsafe {
-            ((*SYSTEM_TABLE.get_unchecked().boot_services).free_pages)(memory, page_amount.unwrap())
-        };
+    unsafe fn dealloc(&self, ptr: *mut u8, _layout: alloc::Layout) {
+        unsafe { ((*SYSTEM_TABLE.get_unchecked().boot_services).free_pool)(ptr) };
     }
 }

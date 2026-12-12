@@ -1,10 +1,5 @@
-macro_rules! derive_enum {
-    ($x:ty, $y:expr) => {};
-}
-
 // This enum was modified from the uefi_raw crate to fit better inside a Result type wrapper
-use core::cell::UnsafeCell;
-use uefi_raw::{Char16, Status, newtype_enum, table::system::SystemTable};
+use uefi_raw::{Status, newtype_enum};
 newtype_enum! {
 /// UEFI uses status codes in order to report successes, errors, and warnings.
 ///
@@ -132,20 +127,16 @@ impl StatusS {
     }
 }
 impl From<Status> for StatusE {
-    fn from(value: Status) -> Self {
+    fn from(_value: Status) -> Self {
         StatusE::ABORTED
     }
 }
 
 impl From<StatusE> for Status {
-    fn from(value: StatusE) -> Self {
+    fn from(_value: StatusE) -> Self {
         Status::ABORTED
     }
 }
-
-extern crate alloc;
-use crate::allocator::*;
-use alloc::vec::Vec;
 
 const STRING_BUFFER_SIZE: usize = 512;
 //

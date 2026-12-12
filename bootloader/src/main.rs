@@ -11,7 +11,6 @@ mod types;
 
 use core::{
     alloc::{GlobalAlloc, Layout},
-    fmt::Write,
     panic::PanicInfo,
 };
 use uefi_raw::Status;
@@ -19,20 +18,16 @@ use uefi_standard::uefi::*;
 
 extern crate alloc;
 use crate::allocator::ALLOCATOR;
-use alloc::{fmt, format, string::String, vec};
+use alloc::format;
 use spin::Once;
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    let sys = SYSTEM_TABLE.get();
+    let sys: Option<&&SystemTable> = SYSTEM_TABLE.get();
     if sys.is_some() {
-        sys.unwrap().clear_screen();
-        sys.unwrap().print("PANICKED!");
         sys.unwrap().print(format!("{}", info).as_str());
     }
-    loop {
-        core::hint::spin_loop(); // busy waiting
-    }
+    loop {}
 }
 
 // Create a static refrence, We can't initlize until main so wrap in Once
@@ -56,9 +51,11 @@ unsafe extern "efiapi" fn efi_main(
     if deref_system_table.print("Initlizing system!\n\r").is_ok() {
         deref_system_table.stall(2).unwrap();
 
-        let mut s = String::new();
-        s.write_str("hello world");
-
+        let layout: Layout = Layout::new::<u8>();
+        unsafe {
+            ALLOCATOR.alloc(layout);
+        }
+        assert_eq!(1, 2);
         deref_system_table
             .print("How did we get here???\n\r")
             .unwrap();

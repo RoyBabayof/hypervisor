@@ -15,6 +15,7 @@ pub mod uefi {
     // Using uefi_raw to define boot and runtime tables (two extremly big structs representing services avialble);
     use uefi_raw::table::{boot, runtime};
 
+    use alloc::format;
     use core::fmt::Write;
     // call macro to constract guid struct in the way the create
     // wants; guid is 16 bytes, doesn't matter to the firmware how you
@@ -82,6 +83,16 @@ pub mod uefi {
                 ))
             }
         }
+        pub fn println(&self, text: &str) -> Result<StatusS, Status> {
+            let mut buffer = EfiStringBuffer::new();
+            buffer.write(format!("{}\n\r", text).as_str());
+            unsafe {
+                resultify_status!(((*self.con_out).output_string)(
+                    self.con_out,
+                    buffer.as_ptr(),
+                ))
+            }
+        }
         pub fn stall(&self, seconds: usize) -> Result<StatusS, Status> {
             unsafe { resultify_status!(((*self.boot_services).stall)(seconds * 1000000)) }
         }
@@ -122,7 +133,7 @@ pub mod uefi {
     // Wrap print function into write trait to unlock format capabillties
     impl Write for SystemTable {
         fn write_str(&mut self, s: &str) -> core::fmt::Result {
-            match self.print(s) {
+            match self.println(s) {
                 Ok(_) => Ok(()),
                 Err(_) => Err(core::fmt::Error),
             }
