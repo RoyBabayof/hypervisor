@@ -1,7 +1,6 @@
-#![no_main]
 // ![] attributes for the whole file, no_main is needed because a UEFI application entery point is different then rust a normall binary
+#![no_main]
 #![no_std]
-// no_std is needed because the standard library is used via a dynamic linker, that is not yet accessible
 #[macro_use]
 
 mod uefi_standard;
@@ -34,6 +33,7 @@ static SYSTEM_TABLE: Once<&SystemTable> = Once::new();
 
 #[unsafe(no_mangle)]
 // use extern efiapi to use the standard UEFI ABI
+// image_handler is a pointer to the application itself
 unsafe extern "efiapi" fn efi_main(
     _image_handle: Handle,
     system_table: *const SystemTable,
