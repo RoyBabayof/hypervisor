@@ -1,11 +1,12 @@
 // This enum was modified from the uefi_raw crate to fit better inside a Result type wrapper
 use uefi_raw::{Status, newtype_enum};
+
 newtype_enum! {
 /// UEFI uses status codes in order to report successes, errors, and warnings.
 ///
 /// The spec allows implementation-specific status codes, so the `Status`
 /// constants are not a comprehensive list of all possible values.
-pub enum StatusE: usize => {
+pub enum EfiErr: usize => {
     /// The string contained characters that could not be rendered and were skipped.
     WARN_UNKNOWN_GLYPH      =  1,
     /// The handle was closed, but the file was not deleted.
@@ -93,51 +94,84 @@ pub enum StatusE: usize => {
 }}
 
 newtype_enum! {
-    pub enum StatusS: usize =>{
+    pub enum EfiSuccess: usize =>{
          SUCCESS                 =  0,
     }
 }
 
-impl StatusE {
+impl EfiErr {
     /// Bit indicating that a UEFI status code is an error.
     pub const ERROR_BIT: usize = 1 << (usize::BITS - 1);
+}
 
-    /// Returns true if the status code indicates an error.
-    #[inline]
-    #[must_use]
-    pub const fn is_error(self) -> bool {
-        self.0 & Self::ERROR_BIT != 0
+impl TryFrom<Status> for EfiErr {
+    type Error = &'static str;
+    fn try_from(value: Status) -> Result<Self, Self::Error> {
+        match value {
+            Status::SUCCESS => Err("EfiErr does not represent sucsses"),
+
+            Status::ABORTED => Ok(EfiErr::ABORTED),
+            Status::ACCESS_DENIED => Ok(EfiErr::ACCESS_DENIED),
+            Status::ALREADY_STARTED => Ok(EfiErr::ALREADY_STARTED),
+            Status::BAD_BUFFER_SIZE => Ok(EfiErr::BAD_BUFFER_SIZE),
+            Status::BUFFER_TOO_SMALL => Ok(EfiErr::BUFFER_TOO_SMALL),
+            Status::COMPROMISED_DATA => Ok(EfiErr::COMPROMISED_DATA),
+            Status::CRC_ERROR => Ok(EfiErr::CRC_ERROR),
+            Status::DEVICE_ERROR => Ok(EfiErr::DEVICE_ERROR),
+            Status::END_OF_FILE => Ok(EfiErr::END_OF_FILE),
+            Status::END_OF_MEDIA => Ok(EfiErr::END_OF_MEDIA),
+            Status::HTTP_ERROR => Ok(EfiErr::HTTP_ERROR),
+            Status::ICMP_ERROR => Ok(EfiErr::ICMP_ERROR),
+            Status::INCOMPATIBLE_VERSION => Ok(EfiErr::INCOMPATIBLE_VERSION),
+            Status::INVALID_LANGUAGE => Ok(EfiErr::INVALID_LANGUAGE),
+            Status::INVALID_PARAMETER => Ok(EfiErr::INVALID_PARAMETER),
+            Status::IP_ADDRESS_CONFLICT => Ok(EfiErr::IP_ADDRESS_CONFLICT),
+            Status::LOAD_ERROR => Ok(EfiErr::LOAD_ERROR),
+            Status::MEDIA_CHANGED => Ok(EfiErr::MEDIA_CHANGED),
+            Status::NOT_FOUND => Ok(EfiErr::NOT_FOUND),
+            Status::NOT_READY => Ok(EfiErr::NOT_READY),
+            Status::NOT_STARTED => Ok(EfiErr::NOT_STARTED),
+            Status::NO_MAPPING => Ok(EfiErr::NO_MAPPING),
+            Status::NO_MEDIA => Ok(EfiErr::NO_MEDIA),
+            Status::NO_RESPONSE => Ok(EfiErr::NO_RESPONSE),
+            Status::OUT_OF_RESOURCES => Ok(EfiErr::OUT_OF_RESOURCES),
+            Status::PROTOCOL_ERROR => Ok(EfiErr::PROTOCOL_ERROR),
+            Status::SECURITY_VIOLATION => Ok(EfiErr::SECURITY_VIOLATION),
+            Status::TFTP_ERROR => Ok(EfiErr::TFTP_ERROR),
+            Status::TIMEOUT => Ok(EfiErr::TIMEOUT),
+            Status::UNSUPPORTED => Ok(EfiErr::UNSUPPORTED),
+            Status::VOLUME_CORRUPTED => Ok(EfiErr::VOLUME_CORRUPTED),
+            Status::VOLUME_FULL => Ok(EfiErr::VOLUME_FULL),
+            Status::WARN_BUFFER_TOO_SMALL => Ok(EfiErr::WARN_BUFFER_TOO_SMALL),
+            Status::WARN_DELETE_FAILURE => Ok(EfiErr::WARN_DELETE_FAILURE),
+            Status::WARN_FILE_SYSTEM => Ok(EfiErr::WARN_FILE_SYSTEM),
+            Status::WARN_RESET_REQUIRED => Ok(EfiErr::WARN_RESET_REQUIRED),
+            Status::WARN_STALE_DATA => Ok(EfiErr::WARN_STALE_DATA),
+            Status::WARN_UNKNOWN_GLYPH => Ok(EfiErr::WARN_UNKNOWN_GLYPH),
+            Status::WARN_WRITE_FAILURE => Ok(EfiErr::WARN_WRITE_FAILURE),
+            Status::WRITE_PROTECTED => Ok(EfiErr::WRITE_PROTECTED),
+            _ => Err("Error not found"),
+        }
     }
 }
 
-impl StatusS {
-    /// Returns true if status code indicates success.
-    pub const ERROR_BIT: usize = 1 << (usize::BITS - 1);
-    #[inline]
-    #[must_use]
-    pub fn is_success(self) -> bool {
-        self == Self::SUCCESS
-    }
-
-    /// Returns true if status code indicates a warning.
-    #[inline]
-    #[must_use]
-    pub fn is_warning(self) -> bool {
-        (self != Self::SUCCESS) && (self.0 & Self::ERROR_BIT == 0)
-    }
-}
-impl From<Status> for StatusE {
-    fn from(_value: Status) -> Self {
-        StatusE::ABORTED
+impl TryFrom<Status> for EfiSuccess {
+    type Error = &'static str;
+    fn try_from(value: Status) -> Result<Self, Self::Error> {
+        match value {
+            Status::SUCCESS => Ok(EfiSuccess::SUCCESS),
+            _ => Err("EfiSuccsess does not represent error messeges"),
+        }
     }
 }
 
-impl From<StatusE> for Status {
-    fn from(_value: StatusE) -> Self {
-        Status::ABORTED
+pub fn resultify_status(status: Status) -> Result<EfiSuccess, EfiErr> {
+    if status.is_error() {
+        Err(status.try_into().unwrap())
+    } else {
+        Ok(status.try_into().unwrap())
     }
 }
-
 const STRING_BUFFER_SIZE: usize = 512;
 //
 

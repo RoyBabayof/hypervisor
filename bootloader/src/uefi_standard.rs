@@ -9,7 +9,7 @@ pub mod uefi {
     use core::ffi::c_void;
     use core::ptr::{NonNull, null, null_mut};
 
-    use uefi_raw::{Char16, Guid, Status, guid};
+    use uefi_raw::{Char16, Guid, guid};
 
     use uefi_raw::protocol::console::{SimpleTextInputProtocol, SimpleTextOutputProtocol};
     // Using uefi_raw to define boot and runtime tables (two extremly big structs representing services avialble);
@@ -24,17 +24,6 @@ pub mod uefi {
 
     // we load the guid representing the LOADED_IMAGE function
     const LOADED_IMAGE_GUID: Guid = guid!("5b1b31a1-9562-11d2-8e3f-00a0c969723b");
-
-    macro_rules! resultify_status {
-        ($x:expr) => {{
-            let result = $x;
-            if result == Status::SUCCESS {
-                Ok(StatusS::SUCCESS)
-            } else {
-                Err(result)
-            }
-        }};
-    }
 
     pub type Handle = *mut Option<NonNull<c_void>>;
     #[repr(C)]
@@ -69,52 +58,52 @@ pub mod uefi {
         configuration_table: *mut EfiConfigurationTable,
     }
     impl SystemTable {
-        pub fn clear_screen(&self) -> Result<StatusS, Status> {
-            unsafe { resultify_status!(((*self.con_out).clear_screen)(self.con_out)) }
+        pub fn clear_screen(&self) -> Result<EfiSuccess, EfiErr> {
+            unsafe { resultify_status(((*self.con_out).clear_screen)(self.con_out)) }
         }
-        pub fn print(&self, text: &str) -> Result<StatusS, Status> {
+        pub fn print(&self, text: &str) -> Result<EfiSuccess, EfiErr> {
             // Create a buffer for one hundred charcters (each char is 2 bytes in uefi instead of 1)
             let mut buffer = EfiStringBuffer::new();
             buffer.write(text);
             unsafe {
-                resultify_status!(((*self.con_out).output_string)(
+                resultify_status(((*self.con_out).output_string)(
                     self.con_out,
                     buffer.as_ptr(),
                 ))
             }
         }
-        pub fn println(&self, text: &str) -> Result<StatusS, Status> {
+        pub fn println(&self, text: &str) -> Result<EfiSuccess, EfiErr> {
             let mut buffer = EfiStringBuffer::new();
             buffer.write(format!("{}\n\r", text).as_str());
             unsafe {
-                resultify_status!(((*self.con_out).output_string)(
+                resultify_status(((*self.con_out).output_string)(
                     self.con_out,
                     buffer.as_ptr(),
                 ))
             }
         }
-        pub fn stall(&self, seconds: usize) -> Result<StatusS, Status> {
-            unsafe { resultify_status!(((*self.boot_services).stall)(seconds * 1000000)) }
+        pub fn stall(&self, seconds: usize) -> Result<EfiSuccess, EfiErr> {
+            unsafe { resultify_status(((*self.boot_services).stall)(seconds * 1000000)) }
         }
         pub fn load_image(
             &self,
             path: &str,
             parent_handler: *mut c_void,
-        ) -> Result<StatusS, StatusE> {
+        ) -> Result<EfiSuccess, EfiErr> {
             unsafe {
                 let boot_service = self.boot_services.as_ref().unwrap();
                 let protocl_result = null_mut();
 
-                let status = resultify_status!((boot_service.handle_protocol)(
+                let _status = resultify_status((boot_service.handle_protocol)(
                     parent_handler,
                     &LOADED_IMAGE_GUID,
                     protocl_result,
                 ));
 
-                self.print("hello world");
+                self.print("hello world").unwrap();
 
                 let kernel_image: *mut *mut c_void = null_mut(); // define c-like pointer
-                let status = resultify_status!((boot_service.load_image)(
+                let _status = resultify_status((boot_service.load_image)(
                     Into::into(false),
                     parent_handler,
                     protocl_result.cast(),
@@ -123,7 +112,7 @@ pub mod uefi {
                     kernel_image,
                 ));
             }
-            Ok(StatusS::SUCCESS)
+            Ok(EfiSuccess::SUCCESS)
         }
     }
     // Tell the compiler SystemTable is thread safe (its not)

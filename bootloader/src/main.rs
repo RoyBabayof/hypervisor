@@ -2,7 +2,6 @@
 // ![] attributes for the whole file, no_main is needed because a UEFI application entery point is different then rust a normall binary
 #![no_std]
 // no_std is needed because the standard library is used via a dynamic linker, that is not yet accessible
-#![feature(negative_impls)]
 #[macro_use]
 
 mod uefi_standard;
@@ -25,7 +24,7 @@ use spin::Once;
 fn panic(info: &PanicInfo) -> ! {
     let sys: Option<&&SystemTable> = SYSTEM_TABLE.get();
     if sys.is_some() {
-        sys.unwrap().print(format!("{}", info).as_str());
+        let _ = sys.unwrap().print(format!("{}", info).as_str());
     }
     loop {}
 }
