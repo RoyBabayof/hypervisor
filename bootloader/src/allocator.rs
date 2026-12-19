@@ -1,14 +1,13 @@
 /// This allocator depends on resources given by the EFI main function efi_main()
 /// Thus it cannot be its own library (it wraps the allocation methods given by the SystemTable)
 use crate::SYSTEM_TABLE;
-use crate::types::resultify_status;
+use crate::resultify_status;
 use core::{
     alloc::{self, GlobalAlloc},
     ptr::null_mut,
 };
-use uefi_raw::table::boot::PAGE_SIZE;
 
-// system_table lifetime is enforced by 'a
+// Define efi allocation wrapper
 #[repr(C, align(8))]
 pub struct EfiAlloc {
     memory_type: uefi_raw::table::boot::MemoryType,
@@ -27,12 +26,15 @@ pub static ALLOCATOR: EfiAlloc = EfiAlloc {
 /// system table, but i can't do that because all of EfiAlloc needs to
 /// initlize at compile time which isn't possible in the current layout
 
-// Wrap allocator trait into global
+/// Fixed :) , we wrap our static type in a Once type
+
+// Implement our global allocator
 unsafe impl GlobalAlloc for EfiAlloc {
     unsafe fn alloc(&self, layout: alloc::Layout) -> *mut u8 {
         // Giving null
         let mut memory: *mut u8 = null_mut();
 
+        // Use uefi allocator and wrap it nicely into global
         let result = resultify_status(unsafe {
             ((*SYSTEM_TABLE.get_unchecked().boot_services).allocate_pool)(
                 self.memory_type,

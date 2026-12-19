@@ -1,5 +1,13 @@
 // This enum was modified from the uefi_raw crate to fit better inside a Result type wrapper
-use uefi_raw::{Status, newtype_enum};
+use uefi_raw::{Status, newtype_enum, table::boot::MemoryDescriptor};
+
+pub fn resultify_status(status: Status) -> Result<EfiSuccess, EfiErr> {
+    if status.is_error() {
+        Err(status.try_into().unwrap())
+    } else {
+        Ok(status.try_into().unwrap())
+    }
+}
 
 newtype_enum! {
 /// UEFI uses status codes in order to report successes, errors, and warnings.
@@ -165,13 +173,6 @@ impl TryFrom<Status> for EfiSuccess {
     }
 }
 
-pub fn resultify_status(status: Status) -> Result<EfiSuccess, EfiErr> {
-    if status.is_error() {
-        Err(status.try_into().unwrap())
-    } else {
-        Ok(status.try_into().unwrap())
-    }
-}
 const STRING_BUFFER_SIZE: usize = 512;
 //
 
@@ -201,5 +202,44 @@ impl EfiStringBuffer {
                 break; // Stop once `text` runs out of characters
             }
         }
+    }
+}
+
+#[derive(Debug)]
+pub struct MemoryMap<'a> {
+    ptr: *const MemoryDescriptor,
+    len: usize,
+    descriptor_size: usize, // changes between firmwares (unknown in advanced)
+    index: usize,
+    _marker: core::marker::PhantomData<&'a MemoryDescriptor>,
+}
+
+impl<'a> MemoryMap<'a> {
+    pub fn new(ptr: *const MemoryDescriptor, map_size: usize, descriptor_size: usize) -> Self {
+        Self {
+            ptr: ptr,
+            len: map_size / descriptor_size,
+            descriptor_size: descriptor_size,
+            index: 0,
+            _marker: core::marker::PhantomData,
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.len
+    }
+    pub fn get(&self, index: usize) -> Option<&'a MemoryDescriptor> {
+        if index >= self.len {
+            return None;
+        }
+        unsafe { Some(&*self.ptr.byte_add(index * self.descriptor_size)) } // each member contained in the descriptor size
+    }
+}
+
+impl<'a> Iterator for MemoryMap<'a> {
+    type Item = &'a MemoryDescriptor;
+    fn next(&mut self) -> Option<Self::Item> {
+        let item = self.get(self.index)?;
+        self.index += 1;
+        Some(item)
     }
 }

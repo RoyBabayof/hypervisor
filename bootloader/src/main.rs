@@ -1,30 +1,27 @@
 // ![] attributes for the whole file, no_main is needed because a UEFI application entery point is different then rust a normall binary
 #![no_main]
 #![no_std]
+#![feature(format_args_nl)]
 #[macro_use]
 
-mod uefi_standard;
+mod utils;
 mod allocator;
+mod macros;
 mod types;
 
-use core::{
-    alloc::{GlobalAlloc, Layout},
-    panic::PanicInfo,
-};
+use core::panic::PanicInfo;
+use macros::*;
 use uefi_raw::Status;
-use uefi_standard::uefi::*;
+use utils::uefi::*;
 
 extern crate alloc;
-use crate::allocator::ALLOCATOR;
-use alloc::format;
 use spin::Once;
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    let sys: Option<&&SystemTable> = SYSTEM_TABLE.get();
-    if sys.is_some() {
-        let _ = sys.unwrap().print(format!("{}", info).as_str());
-    }
+    println!("{}", info);
+    sleep!(10);
+
     loop {}
 }
 
@@ -38,30 +35,16 @@ unsafe extern "efiapi" fn efi_main(
     _image_handle: Handle,
     system_table: *const SystemTable,
 ) -> Status {
-    // Initlize allocation api for global allocator
-    let deref_system_table = unsafe { &*system_table };
-
     // Init static refrence to SystemTable, from now the static variable is imutable
-    SYSTEM_TABLE.call_once(|| deref_system_table);
+    SYSTEM_TABLE.call_once(|| unsafe { &*system_table });
 
-    if deref_system_table.clear_screen().is_err() {
-        deref_system_table.print("Unable to clear screen").unwrap();
-    }
-    if deref_system_table.print("Initlizing system!\n\r").is_ok() {
-        deref_system_table.stall(2).unwrap();
+    clear_screen!();
+    println!("Initlizing system");
 
-        let layout: Layout = Layout::new::<u8>();
-        unsafe {
-            ALLOCATOR.alloc(layout);
-        }
-        assert_eq!(1, 2);
-        deref_system_table
-            .print("How did we get here???\n\r")
-            .unwrap();
-        deref_system_table.stall(2).unwrap();
-    } else {
-        return Status::ABORTED;
-    }
+    let _ = SYSTEM_TABLE.get().unwrap().handoff_kernel();
+
+    println!("How did we get here?");
+    sleep!(10);
 
     Status::SUCCESS
 }
