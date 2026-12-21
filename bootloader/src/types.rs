@@ -1,6 +1,8 @@
 // This enum was modified from the uefi_raw crate to fit better inside a Result type wrapper
 use uefi_raw::{Status, newtype_enum, table::boot::MemoryDescriptor};
 
+use crate::utils::uefi::SystemTable;
+
 pub fn resultify_status(status: Status) -> Result<EfiSuccess, EfiErr> {
     if status.is_error() {
         Err(status.try_into().unwrap())
@@ -187,11 +189,15 @@ impl EfiStringBuffer {
             buffer: [0; STRING_BUFFER_SIZE],
         }
     }
-    pub fn len(&self) {
-        self.char_amount;
+    pub fn len(&self) -> usize {
+        self.char_amount
     }
     pub fn as_ptr(&self) -> *const u16 {
         self.buffer.as_ptr()
+    }
+
+    pub fn as_mut_ptr(&mut self) -> *mut u16 {
+        self.buffer.as_mut_ptr()
     }
     pub fn write(&mut self, text: &str) {
         let mut c = text.encode_utf16();
@@ -241,5 +247,21 @@ impl<'a> Iterator for MemoryMap<'a> {
         let item = self.get(self.index)?;
         self.index += 1;
         Some(item)
+    }
+}
+#[repr(C)]
+pub struct OsInfo<'a> {
+    signature: u16,
+    systable: *const SystemTable,
+    map: *const MemoryMap<'a>,
+}
+
+impl<'a> OsInfo<'a> {
+    pub fn new(systable: *const SystemTable, map: *const MemoryMap<'a>) -> Self {
+        Self {
+            signature: 0x7182,
+            systable: systable,
+            map: map,
+        }
     }
 }

@@ -1,7 +1,7 @@
 /// This allocator depends on resources given by the EFI main function efi_main()
 /// Thus it cannot be its own library (it wraps the allocation methods given by the SystemTable)
 use crate::SYSTEM_TABLE;
-use crate::resultify_status;
+use crate::types::resultify_status;
 use core::{
     alloc::{self, GlobalAlloc},
     ptr::null_mut,
@@ -17,6 +17,14 @@ unsafe impl Sync for EfiAlloc {}
 
 #[global_allocator]
 pub static ALLOCATOR: EfiAlloc = EfiAlloc {
+    // Symbol heap data as boot service so it gets dumped after exit
+    memory_type: uefi_raw::table::boot::MemoryType::BOOT_SERVICES_DATA,
+    allocation_type: uefi_raw::table::boot::AllocateType::ANY_PAGES,
+};
+
+// Used for special information that the bootloader wants to pass down to the os
+// like the systable
+pub static KERNEL_INFORMATION_ALLOCATOR: EfiAlloc = EfiAlloc {
     memory_type: uefi_raw::table::boot::MemoryType::LOADER_DATA,
     allocation_type: uefi_raw::table::boot::AllocateType::ANY_PAGES,
 };

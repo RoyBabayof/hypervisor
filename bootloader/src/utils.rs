@@ -5,18 +5,22 @@
 #[macro_use]
 pub mod uefi {
     use crate::SYSTEM_TABLE;
-    use crate::allocator::ALLOCATOR;
+    use crate::allocator::{ALLOCATOR, KERNEL_INFORMATION_ALLOCATOR};
+    use crate::println;
     use crate::types::*;
-    use crate::{println, resultify_status, sleep};
 
     use core::alloc::GlobalAlloc;
     use core::alloc::Layout;
     use core::ffi::c_void;
 
-    use core::ptr::{NonNull, null, null_mut};
+    use core::ptr::{NonNull, null_mut};
 
+    use uefi_raw::protocol::file_system::{
+        FileAttribute, FileInfo, FileMode, FileProtocolV1, SimpleFileSystemProtocol,
+    };
+    use uefi_raw::protocol::loaded_image::LoadedImageProtocol;
     use uefi_raw::table::boot::MemoryDescriptor;
-    use uefi_raw::{Char16, Guid, guid};
+    use uefi_raw::{Char16, Guid, Status, guid};
 
     use uefi_raw::protocol::console::{SimpleTextInputProtocol, SimpleTextOutputProtocol};
     // Using uefi_raw to define boot and runtime tables (two extremly big structs representing services avialble);
@@ -26,9 +30,6 @@ pub mod uefi {
     // wants; guid is 16 bytes, doesn't matter to the firmware how you
     // constructed them, unclear why guid struct is not a 16 byte
     // of 1 argument, but i'll go along.
-
-    // we load the guid representing the LOADED_IMAGE function
-    const LOADED_IMAGE_GUID: Guid = guid!("5b1b31a1-9562-11d2-8e3f-00a0c969723b");
 
     // Wrap is c_void in some safer rust
     pub type Handle = *mut Option<NonNull<c_void>>;
@@ -55,6 +56,8 @@ pub mod uefi {
 
     // This is the most importent argument a efi application recieves at efi_main
     // it allows the application to use services this program uses to boot
+    // this table will be passed from bootloader to -> os as it has some importent capabilties we will need
+    // in later stage of setup
     #[repr(C)]
     pub struct SystemTable {
         header: EfiTableHeader,
@@ -87,39 +90,31 @@ pub mod uefi {
             }
         }
         pub fn stall(&self, seconds: usize) -> Result<EfiSuccess, EfiErr> {
+            // stall recieves usize of mili seconds
             unsafe { resultify_status(((*self.boot_services).stall)(seconds * 1000000)) }
         }
-        pub fn load_image(
-            &self,
-            path: &str,
-            parent_handler: *mut c_void,
-        ) -> Result<EfiSuccess, EfiErr> {
+        pub fn alloc_cache_space<'b>(&self) -> *mut OsInfo<'b> {
+            let l: Layout = Layout::new::<OsInfo>();
             unsafe {
-                let boot_service = self.boot_services.as_ref().unwrap();
-                let protocl_result = null_mut();
-
-                let _status = resultify_status((boot_service.handle_protocol)(
-                    parent_handler,
-                    &LOADED_IMAGE_GUID,
-                    protocl_result,
-                ));
-
-                self.print("hello world").unwrap();
-
-                let kernel_image: *mut *mut c_void = null_mut(); // define c-like pointer
-                let _status = resultify_status((boot_service.load_image)(
-                    Into::into(false),
-                    parent_handler,
-                    protocl_result.cast(),
-                    null(),
-                    0,
-                    kernel_image,
-                ));
+                let raw = KERNEL_INFORMATION_ALLOCATOR.alloc(l).cast::<OsInfo>();
+                raw
             }
-            Ok(EfiSuccess::SUCCESS)
         }
-        /// load kernel image into memroy, get memory map, exit boot services
-        pub fn handoff_kernel(&self) -> Result<EfiSuccess, EfiErr> {
+
+        pub fn handoff_kernel(
+            &self,
+            parent_handler: Handle,
+            path: &str,
+        ) -> Result<EfiSuccess, EfiErr> {
+            let file_memory = self.load_kernel_image(parent_handler, &path);
+            println!("{:?}", file_memory);
+            println!("exiting boot!");
+            self.exit(parent_handler)
+        }
+
+        /// Exit boot services and cache information for OS
+        #[inline]
+        fn exit(&self, parent_handler: Handle) -> Result<EfiSuccess, EfiErr> {
             let mut map = null_mut();
             let mut map_size: usize = 0;
             let mut key: usize = 0;
@@ -127,7 +122,7 @@ pub mod uefi {
             let mut version: u32 = 0;
 
             // call once to initlize values
-            let stat = unsafe {
+            let _status = unsafe {
                 resultify_status(((*self.boot_services).get_memory_map)(
                     &mut map_size,
                     map,
@@ -135,41 +130,139 @@ pub mod uefi {
                     &mut desc_size,
                     &mut version,
                 ))
+                // Should fail here so no check on fails
             };
+            // Allocate space one last time before locking in the memory map
+            let mut m = MemoryMap::new(map, map_size, desc_size);
+            let raw = self.alloc_cache_space();
 
-            // allocate buffer with extra space to not recieve BUFFER_TOO_SMALL err
+            // Allocate buffer with extra space to not recieve BUFFER_TOO_SMALL err
             map_size = map_size * 2;
             let layout = Layout::from_size_align(map_size, align_of::<MemoryDescriptor>())
                 .expect("Invalid memory map layout");
             map = unsafe { ALLOCATOR.alloc(layout).cast::<MemoryDescriptor>() };
-            if stat.is_err() {
-                println!("1");
-                println!("{:?}", stat.unwrap_err());
-            }
 
-            // call a second time now expecting to get the memory map
-            let stat = unsafe {
-                resultify_status(((*self.boot_services).get_memory_map)(
+            // Call a second time now expecting to get the memory map
+            unsafe {
+                let status = resultify_status(((*self.boot_services).get_memory_map)(
                     &mut map_size,
                     map,
                     &mut key,
                     &mut desc_size,
                     &mut version,
-                ))
+                ));
+                if status.is_err() {
+                    println!("2");
+                    return Err(status.unwrap_err());
+                }
+            };
+            let final_map = MemoryMap::new(map, map_size, desc_size);
+            unsafe { raw.write(OsInfo::new(self, &final_map)) };
+            unsafe {
+                let status = resultify_status(((*self.boot_services).exit_boot_services)(
+                    parent_handler.cast(),
+                    key,
+                ));
+                if status.is_err() {
+                    println!("3");
+                    return Err(status.unwrap_err());
+                }
+            };
+            Ok(EfiSuccess::SUCCESS)
+        }
+        #[inline]
+        fn load_kernel_image(&self, parent_handler: Handle, path: &str) -> Result<*mut u8, EfiErr> {
+            let mut interface_loadedimage = null_mut();
+
+            // Get loaded image protcol interface
+
+            unsafe {
+                let status = ((*self.boot_services).open_protocol)(
+                    parent_handler.cast(),
+                    &LoadedImageProtocol::GUID,
+                    &mut interface_loadedimage,
+                    parent_handler.cast(),
+                    null_mut(),
+                    0000_0002, // Get protocol flag
+                );
+                if status.is_error() {
+                    return Err(resultify_status(status).unwrap_err());
+                }
             };
 
-            if stat.is_ok() {
-                let m = MemoryMap::new(map, map_size, desc_size);
-                for d in m {
-                    println!("{:?}", d);
+            // Get the device handler of that interface (the hdd/ssd handler)
+            let device_handle =
+                unsafe { (*interface_loadedimage.cast::<LoadedImageProtocol>()).device_handle };
+            let mut interface_filesys = null_mut();
+
+            // Get interface to filesystem protocol
+            unsafe {
+                let status = ((*self.boot_services).open_protocol)(
+                    device_handle.cast(),
+                    &SimpleFileSystemProtocol::GUID,
+                    &mut interface_filesys,
+                    parent_handler.cast(),
+                    null_mut(),
+                    0000_0002, // Get protocol flag
+                );
+                if status.is_error() {
+                    return Err(resultify_status(status).unwrap_err());
                 }
-                sleep!(2000);
-            } else {
-                return stat;
+            };
+
+            // Create a utf16 buffer containing path text
+            let mut buffer = EfiStringBuffer::new();
+            buffer.write(path);
+            let mut _filesystem_protocol = interface_filesys.cast::<SimpleFileSystemProtocol>();
+
+            // Get the directory the entire volume sits on
+            let mut fv1 = null_mut();
+            unsafe {
+                let status = ((*_filesystem_protocol).open_volume)(_filesystem_protocol, &mut fv1);
+                if status.is_error() {
+                    return Err(resultify_status(status).unwrap_err());
+                }
             }
 
-            //6672 1492 48 1
-            Ok(EfiSuccess::SUCCESS)
+            let mut kernel_file = null_mut();
+            unsafe {
+                let status = ((*fv1).open)(
+                    fv1,
+                    &mut kernel_file,
+                    buffer.as_ptr(),
+                    FileMode::READ,
+                    FileAttribute::READ_ONLY,
+                );
+                if status.is_error() {
+                    return Err(resultify_status(status).unwrap_err());
+                }
+            };
+
+            let mut b = EfiStringBuffer::new();
+            unsafe {
+                let status = ((*kernel_file).get_info)(
+                    kernel_file,
+                    &FileInfo::ID,
+                    &mut b.len(),
+                    b.as_mut_ptr().cast(),
+                );
+                if status.is_error() {
+                    return Err(resultify_status(status).unwrap_err());
+                }
+            }
+
+            let mut info = unsafe { (*b.as_ptr().cast::<FileInfo>()).file_size as usize };
+
+            let layout = Layout::from_size_align(info, 4096).expect("Invalid file layout");
+            let file_buffer = unsafe { ALLOCATOR.alloc(layout) };
+            unsafe {
+                let status = ((*kernel_file).read)(kernel_file, &mut info, file_buffer.cast());
+                if status.is_error() {
+                    return Err(resultify_status(status).unwrap_err());
+                }
+            };
+
+            Ok(file_buffer)
         }
     }
     // Tell the compiler SystemTable is thread safe (its not)

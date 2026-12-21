@@ -32,7 +32,7 @@ static SYSTEM_TABLE: Once<&SystemTable> = Once::new();
 // use extern efiapi to use the standard UEFI ABI
 // image_handler is a pointer to the application itself
 unsafe extern "efiapi" fn efi_main(
-    _image_handle: Handle,
+    image_handle: Handle,
     system_table: *const SystemTable,
 ) -> Status {
     // Init static refrence to SystemTable, from now the static variable is imutable
@@ -41,9 +41,16 @@ unsafe extern "efiapi" fn efi_main(
     clear_screen!();
     println!("Initlizing system");
 
-    let _ = SYSTEM_TABLE.get().unwrap().handoff_kernel();
+    let status = SYSTEM_TABLE
+        .get()
+        .unwrap()
+        .handoff_kernel(image_handle, r"\EFI\BOOT\test");
+    if status.is_ok() {
+        println!("Bootloader finished successfuly");
+    } else {
+        println!("Bootloader had a problem: {:?}", status)
+    }
 
-    println!("How did we get here?");
     sleep!(10);
 
     Status::SUCCESS
