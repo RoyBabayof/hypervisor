@@ -2,7 +2,6 @@
 // and from https://krinkinmu.github.io/2020/10/11/efi-getting-started.html
 
 // All modules under uefi are layedout in memory by c ABI
-#[macro_use]
 pub mod uefi {
     use crate::SYSTEM_TABLE;
     use crate::allocator::{ALLOCATOR, KERNEL_INFORMATION_ALLOCATOR};
@@ -13,7 +12,7 @@ pub mod uefi {
     use core::alloc::Layout;
     use core::ffi::c_void;
 
-    use core::ptr::{NonNull, null_mut};
+    use core::ptr::null_mut;
 
     use uefi_raw::protocol::file_system::{
         FileAttribute, FileInfo, FileMode, FileProtocolV1, SimpleFileSystemProtocol,
@@ -30,9 +29,9 @@ pub mod uefi {
     // wants; guid is 16 bytes, doesn't matter to the firmware how you
     // constructed them, unclear why guid struct is not a 16 byte
     // of 1 argument, but i'll go along.
-
     // Wrap is c_void in some safer rust
-    pub type Handle = *mut Option<NonNull<c_void>>;
+
+    pub type Handle = *mut Option<c_void>;
 
     // Following types definations were taken from the uefi spec, some of the fields
     // in those types have names and types i do not fully understand nor care about
@@ -74,6 +73,16 @@ pub mod uefi {
         table_entries_count: usize,
         configuration_table: *mut EfiConfigurationTable,
     }
+    fn jmp_kernel(ptr_to_jmp: *mut u8) -> ! {
+        unsafe {
+            // Make pointer a full physical address
+            let ptr = ptr_to_jmp as u64;
+            // Put pointer into a general purpose register for later usage
+            core::arch::asm!("mov rax,{ptr}",ptr = in(reg) ptr);
+            // Jmp to pointer to start executing kernel code
+            core::arch::asm!("jmp rax", options(noreturn));
+        }
+    }
     impl SystemTable {
         pub fn clear_screen(&self) -> Result<EfiSuccess, EfiErr> {
             unsafe { resultify_status(((*self.con_out).clear_screen)(self.con_out)) }
@@ -101,17 +110,13 @@ pub mod uefi {
             }
         }
 
-        pub fn handoff_kernel(
-            &self,
-            parent_handler: Handle,
-            path: &str,
-        ) -> Result<EfiSuccess, EfiErr> {
+        pub fn handoff_kernel(&self, parent_handler: Handle, path: &str) -> ! {
             let file_memory = self.load_kernel_image(parent_handler, &path);
             println!("{:?}", file_memory);
             println!("exiting boot!");
-            self.exit(parent_handler)
+            self.exit(parent_handler);
+            jmp_kernel(file_memory.unwrap())
         }
-
         /// Exit boot services and cache information for OS
         #[inline]
         fn exit(&self, parent_handler: Handle) -> Result<EfiSuccess, EfiErr> {
@@ -123,24 +128,29 @@ pub mod uefi {
 
             // call once to initlize values
             let _status = unsafe {
-                resultify_status(((*self.boot_services).get_memory_map)(
+                ((*self.boot_services).get_memory_map)(
                     &mut map_size,
                     map,
                     &mut key,
                     &mut desc_size,
                     &mut version,
-                ))
+                )
                 // Should fail here so no check on fails
             };
             // Allocate space one last time before locking in the memory map
             let mut m = MemoryMap::new(map, map_size, desc_size);
-            let raw = self.alloc_cache_space();
+            self.alloc_cache_space();
 
             // Allocate buffer with extra space to not recieve BUFFER_TOO_SMALL err
             map_size = map_size * 2;
             let layout = Layout::from_size_align(map_size, align_of::<MemoryDescriptor>())
                 .expect("Invalid memory map layout");
-            map = unsafe { ALLOCATOR.alloc(layout).cast::<MemoryDescriptor>() };
+            map = unsafe {
+                // works
+                KERNEL_INFORMATION_ALLOCATOR
+                    .alloc(layout)
+                    .cast::<MemoryDescriptor>()
+            };
 
             // Call a second time now expecting to get the memory map
             unsafe {
@@ -156,8 +166,11 @@ pub mod uefi {
                     return Err(status.unwrap_err());
                 }
             };
-            let final_map = MemoryMap::new(map, map_size, desc_size);
-            unsafe { raw.write(OsInfo::new(self, &final_map)) };
+            // let final_map = MemoryMap::new(map, map_size, desc_size);
+            // for m in final_map {
+            //     println!("{:?}", m);
+            // }
+            //unsafe { raw.write(OsInfo::new(self, &final_map)) };
             unsafe {
                 let status = resultify_status(((*self.boot_services).exit_boot_services)(
                     parent_handler.cast(),
@@ -252,9 +265,8 @@ pub mod uefi {
             }
 
             let mut info = unsafe { (*b.as_ptr().cast::<FileInfo>()).file_size as usize };
-
-            let layout = Layout::from_size_align(info, 4096).expect("Invalid file layout");
-            let file_buffer = unsafe { ALLOCATOR.alloc(layout) };
+            let layout = Layout::from_size_align(info, 8).expect("Invalid file layout");
+            let file_buffer = unsafe { KERNEL_INFORMATION_ALLOCATOR.alloc(layout) }; // Doesn't allocate
             unsafe {
                 let status = ((*kernel_file).read)(kernel_file, &mut info, file_buffer.cast());
                 if status.is_error() {
@@ -266,7 +278,6 @@ pub mod uefi {
         }
     }
     // Tell the compiler SystemTable is thread safe (its not)
-    unsafe impl Send for SystemTable {}
     unsafe impl Sync for SystemTable {}
 
     // Wrap print function into write trait to unlock format capabillties

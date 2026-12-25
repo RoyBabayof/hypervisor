@@ -41,17 +41,8 @@ unsafe extern "efiapi" fn efi_main(
     clear_screen!();
     println!("Initlizing system");
 
-    let status = SYSTEM_TABLE
+    SYSTEM_TABLE
         .get()
         .unwrap()
         .handoff_kernel(image_handle, r"\EFI\BOOT\test");
-    if status.is_ok() {
-        println!("Bootloader finished successfuly");
-    } else {
-        println!("Bootloader had a problem: {:?}", status)
-    }
-
-    sleep!(10);
-
-    Status::SUCCESS
 }
