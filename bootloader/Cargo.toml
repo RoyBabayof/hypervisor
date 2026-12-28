@@ -3,9 +3,6 @@ name = "bootloader"
 version = "0.1.0"
 edition = "2024"
 
-[workspace]
-members = ["uefi_macros"]
-
 [dependencies]
 spin = "0.12.3"
 uefi-raw = "0.18.0"
@@ -14,6 +11,5 @@ uefi-raw = "0.18.0"
 [[bin]]
 name = "bootloader"
 path = "src/main.rs"
-test = false 
+test = false
 bench = false
-

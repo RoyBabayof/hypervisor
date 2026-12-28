@@ -1,0 +1,19 @@
+pub const VDA_TEXT_BUFFER_ADDRESS: u64 = 0xB8000;
+pub const CHAR_ARRAY_SIZE: usize = 512;
+
+pub const BLACK: usize = 0x0;
+pub const BLUE: usize = 0x1;
+pub const GREEN: usize = 0x2;
+pub const CYAN: usize = 0x3;
+pub const RED: usize = 0x4;
+pub const MAGENTA: usize = 0x5;
+pub const BROWN: usize = 0x6;
+pub const LIGHT_GRAY: usize = 0x7;
+pub const DARK_GRAY: usize = 0x8;
+pub const LIGHT_BLUE: usize = 0x9;
+pub const LIGHT_GREEN: usize = 0xA;
+pub const LIGHT_CYAN: usize = 0xB;
+pub const LIGHT_RED: usize = 0xC;
+pub const LIGHT_MEGENTA: usize = 0xD;
+pub const YELLOW: usize = 0xE;
+pub const WHITE: usize = 0xF;

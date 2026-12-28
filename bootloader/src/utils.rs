@@ -4,7 +4,7 @@
 // All modules under uefi are layedout in memory by c ABI
 pub mod uefi {
     use crate::SYSTEM_TABLE;
-    use crate::allocator::{ALLOCATOR, KERNEL_INFORMATION_ALLOCATOR};
+    use crate::allocator::{ALLOCATOR, KERNEL_INFORMATION_ALLOCATOR, KERNEL_SPACE_ALLOCATOR};
     use crate::println;
     use crate::types::*;
 
@@ -88,7 +88,7 @@ pub mod uefi {
             unsafe { resultify_status(((*self.con_out).clear_screen)(self.con_out)) }
         }
         pub fn print(&self, text: &str) -> Result<EfiSuccess, EfiErr> {
-            // Create a buffer for one hundred charcters (each char is 2 bytes in uefi instead of 1)
+            // Create a buffer for a fixed size of chars then write it out to screen using efi service
             let mut buffer = EfiStringBuffer::new();
             buffer.write(text);
             unsafe {
@@ -114,12 +114,15 @@ pub mod uefi {
             let file_memory = self.load_kernel_image(parent_handler, &path);
             println!("{:?}", file_memory);
             println!("exiting boot!");
-            self.exit(parent_handler);
+            self.exit(parent_handler)
+                .expect("exit_boot_services failed");
             jmp_kernel(file_memory.unwrap())
         }
         /// Exit boot services and cache information for OS
         #[inline]
         fn exit(&self, parent_handler: Handle) -> Result<EfiSuccess, EfiErr> {
+            // We call get memory map twice, first time to initlize the map size, then we allocate a buffer
+            // then we call get memory map again this time expecting the actual memory map as an answer
             let mut map = null_mut();
             let mut map_size: usize = 0;
             let mut key: usize = 0;
@@ -138,7 +141,6 @@ pub mod uefi {
                 // Should fail here so no check on fails
             };
             // Allocate space one last time before locking in the memory map
-            let mut m = MemoryMap::new(map, map_size, desc_size);
             self.alloc_cache_space();
 
             // Allocate buffer with extra space to not recieve BUFFER_TOO_SMALL err
@@ -162,7 +164,6 @@ pub mod uefi {
                     &mut version,
                 ));
                 if status.is_err() {
-                    println!("2");
                     return Err(status.unwrap_err());
                 }
             };
@@ -237,6 +238,7 @@ pub mod uefi {
                 }
             }
 
+            // Get object representing the file we want to read
             let mut kernel_file = null_mut();
             unsafe {
                 let status = ((*fv1).open)(
@@ -251,6 +253,7 @@ pub mod uefi {
                 }
             };
 
+            // Get file size info for read service (requires length of bytes we want to read)
             let mut b = EfiStringBuffer::new();
             unsafe {
                 let status = ((*kernel_file).get_info)(
@@ -264,9 +267,10 @@ pub mod uefi {
                 }
             }
 
+            // Create a buffer with given file length and read into it the file
             let mut info = unsafe { (*b.as_ptr().cast::<FileInfo>()).file_size as usize };
             let layout = Layout::from_size_align(info, 8).expect("Invalid file layout");
-            let file_buffer = unsafe { KERNEL_INFORMATION_ALLOCATOR.alloc(layout) }; // Doesn't allocate
+            let file_buffer = unsafe { KERNEL_SPACE_ALLOCATOR.alloc(layout) }; // Doesn't allocate?
             unsafe {
                 let status = ((*kernel_file).read)(kernel_file, &mut info, file_buffer.cast());
                 if status.is_error() {

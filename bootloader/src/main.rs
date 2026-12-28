@@ -1,7 +1,6 @@
 // ![] attributes for the whole file, no_main is needed because a UEFI application entery point is different then rust a normall binary
 #![no_main]
 #![no_std]
-#![feature(format_args_nl)]
 #[macro_use]
 
 mod utils;
@@ -44,5 +43,5 @@ unsafe extern "efiapi" fn efi_main(
     SYSTEM_TABLE
         .get()
         .unwrap()
-        .handoff_kernel(image_handle, r"\EFI\BOOT\test");
+        .handoff_kernel(image_handle, r"\EFI\BOOT\kernel");
 }

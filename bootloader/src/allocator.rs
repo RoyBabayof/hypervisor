@@ -29,6 +29,12 @@ pub static KERNEL_INFORMATION_ALLOCATOR: EfiAlloc = EfiAlloc {
     allocation_type: uefi_raw::table::boot::AllocateType::ANY_PAGES,
 };
 
+// Make sure kernel doesn't get overriden by setting it to read only memory for uefi (fixing bug)
+pub static KERNEL_SPACE_ALLOCATOR: EfiAlloc = EfiAlloc {
+    memory_type: uefi_raw::table::boot::MemoryType::LOADER_CODE,
+    allocation_type: uefi_raw::table::boot::AllocateType::ANY_PAGES,
+};
+
 /// Seems like implementing GlobalAlloc is problematic for a few reasons
 /// I need to use the allocation choices given to me as a service by the
 /// system table, but i can't do that because all of EfiAlloc needs to
