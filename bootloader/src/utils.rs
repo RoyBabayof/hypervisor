@@ -12,14 +12,15 @@ pub mod uefi {
     use core::alloc::Layout;
     use core::ffi::c_void;
 
-    use core::ptr::null_mut;
+    use core::ptr::{null, null_mut};
 
+    use uefi_raw::protocol::console::GraphicsOutputProtocol;
     use uefi_raw::protocol::file_system::{
         FileAttribute, FileInfo, FileMode, FileProtocolV1, SimpleFileSystemProtocol,
     };
     use uefi_raw::protocol::loaded_image::LoadedImageProtocol;
     use uefi_raw::table::boot::MemoryDescriptor;
-    use uefi_raw::{Char16, Guid, Status, guid};
+    use uefi_raw::{Char16, Guid};
 
     use uefi_raw::protocol::console::{SimpleTextInputProtocol, SimpleTextOutputProtocol};
     // Using uefi_raw to define boot and runtime tables (two extremly big structs representing services avialble);
@@ -117,6 +118,20 @@ pub mod uefi {
             self.exit(parent_handler)
                 .expect("exit_boot_services failed");
             jmp_kernel(file_memory.unwrap())
+        }
+        pub fn get_vga_info(&self) -> Result<(), EfiErr> {
+            let mut ptr = null_mut();
+            let status = unsafe {
+                resultify_status(((*self.boot_services).locate_protocol)(
+                    &GraphicsOutputProtocol::GUID,
+                    null_mut(),
+                    &mut ptr,
+                ))
+            };
+            if status.is_err() {
+                return Err(status.unwrap_err());
+            }
+            Ok(())
         }
         /// Exit boot services and cache information for OS
         #[inline]
