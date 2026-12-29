@@ -2,16 +2,16 @@
 #![no_std]
 
 use crate::{
-    constants::{BLACK, CHAR_ARRAY_SIZE, VDA_TEXT_BUFFER_ADDRESS},
-    types::VgaChar,
+    constants::VDA_TEXT_BUFFER_ADDRESS,
+    types::{Attribute, Color, VgaChar},
 };
 
 mod constants;
-mod types;
+pub mod types;
 
-pub fn print(text: &str, fgcolor: usize) -> Result<(), ()> {
+pub fn print(text: &str, fgcolor: Color) -> Result<(), ()> {
     for char in text.chars() {
-        let v = VgaChar::new(BLACK, fgcolor, char);
+        let v = VgaChar::new(char as u8, Attribute::new(fgcolor, Color::Black));
         let p = unsafe {
             core::slice::from_raw_parts(
                 core::ptr::from_ref(&v).cast::<u8>(),
