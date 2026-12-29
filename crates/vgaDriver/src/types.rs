@@ -12,5 +12,4 @@ impl VgaChar {
             letter,
         }
     }
-    pub fn print(&self) {}
 }
