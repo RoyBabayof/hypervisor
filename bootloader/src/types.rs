@@ -252,16 +252,26 @@ impl<'a> Iterator for MemoryMap<'a> {
 #[repr(C)]
 pub struct OsInfo<'a> {
     signature: u16,
-    systable: *const SystemTable,
+    systable: *const FrameBuffer,
     map: *const MemoryMap<'a>,
 }
 
 impl<'a> OsInfo<'a> {
-    pub fn new(systable: *const SystemTable, map: *const MemoryMap<'a>) -> Self {
+    pub fn new(systable: *const FrameBuffer, map: *const MemoryMap<'a>) -> Self {
         Self {
             signature: 0x7182,
-            systable: systable,
-            map: map,
+            systable,
+            map,
         }
     }
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FrameBuffer {
+    pub base: u64,   // physical addres of buffer
+    pub size: usize, // total length of buffer
+    pub width: u32,  // number of pixels per row
+    pub height: u32, // number of rows
+    pub stride: u32, // pixels per scan line, can be larger than width
+    pub format: uefi_raw::protocol::console::GraphicsPixelFormat, // format can be RGB OR GBR
 }
