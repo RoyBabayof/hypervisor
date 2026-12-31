@@ -5,7 +5,7 @@ use efi::FrameBuffer;
 
 use crate::{
     constants::VDA_TEXT_BUFFER_ADDRESS,
-    types::{Attribute, Color, VgaChar},
+    types::{Attribute, Color, Location, VgaChar},
 };
 mod constants;
 pub mod types;
@@ -32,15 +32,18 @@ unsafe fn write_at(addr: u64, data: &[u8]) {
 }
 
 /// Put color in top left pixel
-pub fn draw_pixel(frame_buffer: &efi::FrameBuffer, color: Color) {
-    let pixel_format = frame_buffer.format;
-    let buffer = frame_buffer.base as *mut u32;
+pub fn draw_pixel(frame_buffer: &efi::FrameBuffer, color: Color, location: Location) {
+    let rgb = color.rgb();
     // Check for RGB OR BGR
-    if pixel_format == uefi_raw::protocol::console::GraphicsPixelFormat::PIXEL_RED_GREEN_BLUE_RESERVED_8_BIT_PER_COLOR{
-        unsafe{buffer.write_volatile(color.rgb())};
-    }
-    else{
-        // Swap bytes from rgb and move everything 8 bits left on little idian (we have 24 bits of data and 8 empty bits)
-        unsafe{buffer.write_volatile(color.rgb().swap_bytes() >> 8)};
+    let value = if frame_buffer.format == uefi_raw::protocol::console::GraphicsPixelFormat::PIXEL_RED_GREEN_BLUE_RESERVED_8_BIT_PER_COLOR {
+        rgb.swap_bytes() >> 8 // Swap bytes from rgb and move everything 8 bits left on little idian (we have 24 bits of data and 8 empty bits)
+    } else {
+        rgb
+    };
+    let buffer = frame_buffer.base as *mut u64;
+    unsafe {
+        buffer
+            .add(location.buffer_offest)
+            .write_volatile(value as u64);
     }
 }

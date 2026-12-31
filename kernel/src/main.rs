@@ -5,21 +5,28 @@ mod panic;
 use core::arch::asm;
 
 use vga_driver::draw_pixel;
-use vga_driver::types::Color;
+use vga_driver::types::{Color, Location};
 
 /// main kernel function, returns never, kernel never stops running!
 #[unsafe(link_section = ".start")]
 #[unsafe(no_mangle)] // Don't mess with the signature of our function
 extern "C" fn kernelmain(boot_info: *const efi::OsInfo) -> ! {
-    assert_eq!(1, 2);
-
     // Init information from bootloader
     let raw_boot_info = unsafe { *boot_info };
     let uefi_memory_map = unsafe { &*raw_boot_info.map };
-    let graphics_frame_buffer = unsafe { &*raw_boot_info.graphics_frame_buffer };
+    let graphics_frame_buffer = raw_boot_info.graphics_frame_buffer;
 
     // Draw!
-    draw_pixel(graphics_frame_buffer, Color::White);
+    for y in 100..300 {
+        for x in 100..300 {
+            draw_pixel(
+                &graphics_frame_buffer,
+                Color::White,
+                Location::new(x, y, graphics_frame_buffer.stride),
+            );
+        }
+    }
+    unsafe { asm!("mov rdx,{address}",address = in(reg) graphics_frame_buffer.base as u64) }
     loop {}
 }
 fn for_debug(boot_info: *const efi::OsInfo) {
@@ -28,4 +35,3 @@ fn for_debug(boot_info: *const efi::OsInfo) {
     let info = boot_info as u64;
     unsafe { asm!("mov rdx,{info}",info = in(reg) info) };
 }
-// objdump -D -b binary -m i386:x86-64 -M intel --adjust-vma=0x06a42020 ../target/x86_64-unknown-none/debug/kernel | less

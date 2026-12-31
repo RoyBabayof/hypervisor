@@ -69,3 +69,20 @@ impl VgaChar {
         }
     }
 }
+#[repr(C)]
+pub struct Location {
+    x: usize,
+    y: usize,
+    stride: u32, // stride is the number of pixels that fit in one row
+    pub buffer_offest: usize,
+}
+impl Location {
+    pub fn new(x: usize, y: usize, stride: u32) -> Self {
+        Self {
+            x,
+            y,
+            stride,
+            buffer_offest: (y * (stride as usize) + x), // you multifly the number of rows in the max pixels per row to get the row y means
+        }
+    }
+}

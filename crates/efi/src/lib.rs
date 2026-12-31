@@ -43,12 +43,12 @@ impl<'a> Iterator for MemoryMap<'a> {
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct OsInfo<'a> {
-    pub graphics_frame_buffer: *const FrameBuffer,
+    pub graphics_frame_buffer: FrameBuffer,
     pub map: *const MemoryMap<'a>,
 }
 
 impl<'a> OsInfo<'a> {
-    pub fn new(graphics_frame_buffer: *const FrameBuffer, map: *const MemoryMap<'a>) -> Self {
+    pub fn new(graphics_frame_buffer: FrameBuffer, map: *const MemoryMap<'a>) -> Self {
         Self {
             graphics_frame_buffer,
             map,
@@ -56,7 +56,7 @@ impl<'a> OsInfo<'a> {
     }
 }
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct FrameBuffer {
     pub base: u64,   // physical addres of buffer
     pub size: usize, // total length of buffer

@@ -4,7 +4,7 @@
 // All modules under uefi are layedout in memory by c ABI
 pub mod uefi {
     use crate::SYSTEM_TABLE;
-    use crate::allocator::{KERNEL_INFORMATION_ALLOCATOR, KERNEL_SPACE_ALLOCATOR};
+    use crate::allocator::{KERNEL_INFORMATION_ALLOCATOR, allocate_kernel};
     use crate::println;
     use crate::types::*;
 
@@ -140,15 +140,16 @@ pub mod uefi {
             let mode = unsafe { &*(*gop).mode };
             let info = unsafe { &*(*mode).info };
 
-            //println!("Pixel format is: {:?}", info.pixel_format);
-            Ok(FrameBuffer {
+            let buffer = FrameBuffer {
                 base: (mode.frame_buffer_base),
                 size: (mode.frame_buffer_size),
                 width: (info.horizontal_resolution),
                 height: (info.vertical_resolution),
                 stride: (info.pixels_per_scan_line),
                 format: (info.pixel_format),
-            })
+            };
+            // println!("frame buffer: {:?}", buffer);
+            Ok(buffer)
         }
         /// Exit boot services and cache information for kernel
         #[inline]
@@ -203,7 +204,7 @@ pub mod uefi {
             // for m in final_map {
             //     println!("{:?}", m);
             // }
-            unsafe { raw.write(OsInfo::new(&self.get_vga_info().unwrap(), &final_map)) };
+            unsafe { raw.write(OsInfo::new(self.get_vga_info().unwrap(), &final_map)) };
             unsafe {
                 let status = resultify_status(((*self.boot_services).exit_boot_services)(
                     parent_handler.cast(),
@@ -302,7 +303,7 @@ pub mod uefi {
             // Create a buffer with given file length and read into it the file
             let mut info = unsafe { (*b.as_ptr().cast::<FileInfo>()).file_size as usize };
             let layout = Layout::from_size_align(info, 8).expect("Invalid file layout");
-            let file_buffer = unsafe { KERNEL_SPACE_ALLOCATOR.alloc(layout) };
+            let file_buffer = allocate_kernel(self, layout).unwrap();
             unsafe {
                 let status = ((*kernel_file).read)(kernel_file, &mut info, file_buffer.cast());
                 if status.is_error() {

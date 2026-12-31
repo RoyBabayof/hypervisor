@@ -1,11 +1,34 @@
+use uefi_raw::table::boot::{AllocateType, MemoryType, PAGE_SIZE};
+
+use crate::types::{EfiErr, resultify_status};
 /// This allocator depends on resources given by the EFI main function efi_main()
 /// Thus it cannot be its own library (it wraps the allocation methods given by the SystemTable)
-use crate::SYSTEM_TABLE;
-use crate::types::resultify_status;
+use crate::{SYSTEM_TABLE, SystemTable};
+use core::alloc::Layout;
 use core::{
     alloc::{self, GlobalAlloc},
     ptr::null_mut,
 };
+
+const KERNEL_ADDR: u64 = 0x100000; // kernel load address
+
+/// Allocate pages at the fixed address KERNEL_ADDR
+/// as the name suggests this function will be used only for allocation to the kernel
+pub fn allocate_kernel(systable: &SystemTable, layout: Layout) -> Result<*mut u8, EfiErr> {
+    let mut addr = KERNEL_ADDR;
+    unsafe {
+        let result = resultify_status(((*systable.boot_services).allocate_pages)(
+            AllocateType::ADDRESS,
+            MemoryType::LOADER_CODE,
+            layout.size().div_ceil(PAGE_SIZE), // round up devision
+            &mut addr,
+        ));
+        if result.is_err() {
+            return Err(result.unwrap_err());
+        }
+        Ok(addr as *mut u8)
+    }
+}
 
 // Define efi allocation wrapper
 #[repr(C, align(8))]
@@ -26,12 +49,6 @@ pub static ALLOCATOR: EfiAlloc = EfiAlloc {
 // like the systable
 pub static KERNEL_INFORMATION_ALLOCATOR: EfiAlloc = EfiAlloc {
     memory_type: uefi_raw::table::boot::MemoryType::LOADER_DATA,
-    allocation_type: uefi_raw::table::boot::AllocateType::ANY_PAGES,
-};
-
-// Make sure kernel doesn't get overriden by setting it to read only memory for uefi (fixing bug)
-pub static KERNEL_SPACE_ALLOCATOR: EfiAlloc = EfiAlloc {
-    memory_type: uefi_raw::table::boot::MemoryType::LOADER_CODE,
     allocation_type: uefi_raw::table::boot::AllocateType::ANY_PAGES,
 };
 
