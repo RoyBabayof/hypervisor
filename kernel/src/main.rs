@@ -4,8 +4,8 @@
 mod panic;
 use core::arch::asm;
 
+use vga_driver::draw_pixel;
 use vga_driver::types::Color;
-use vga_driver::{draw_pixel, print};
 
 /// main kernel function, returns never, kernel never stops running!
 #[unsafe(link_section = ".start")]
@@ -19,7 +19,7 @@ extern "C" fn kernelmain(boot_info: *const efi::OsInfo) -> ! {
     let graphics_frame_buffer = unsafe { &*raw_boot_info.graphics_frame_buffer };
 
     // Draw!
-    draw_pixel(graphics_frame_buffer, Color::Brown);
+    draw_pixel(graphics_frame_buffer, Color::White);
     loop {}
 }
 fn for_debug(boot_info: *const efi::OsInfo) {

@@ -1,7 +1,7 @@
 ENTRY(kernelmain)
 
 SECTIONS {
-    . = 0x6a42018;
+    . = 0x6a50018;
 
     .start : { *(.start) }
 
