@@ -40,10 +40,10 @@ pub fn draw_pixel(frame_buffer: &efi::FrameBuffer, color: Color, location: Locat
     } else {
         rgb
     };
-    let buffer = frame_buffer.base as *mut u64;
+    let buffer = frame_buffer.base as *mut u32;
     unsafe {
         buffer
             .add(location.buffer_offest)
-            .write_volatile(value as u64);
+            .write_volatile(value as u32);
     }
 }
