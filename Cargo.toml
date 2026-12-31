@@ -4,6 +4,4 @@ resolver = "2"
 
 [workspace.dependencies]
 vga_driver = { path = "crates/vga_driver" }
-allocator = { path = "crates/allocator" }
-kernel = { path = "kernel" }
 efi = {path = "crates/efi"}
