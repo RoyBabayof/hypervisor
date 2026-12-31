@@ -42,7 +42,7 @@ impl VgaChar {
     pub fn new(char: u8, attribute: Attribute) -> Self {
         Self {
             letter: char,
-            attribute: attribute,
+            attribute,
         }
     }
 }

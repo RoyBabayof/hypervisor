@@ -11,6 +11,7 @@ pub mod uefi {
     use core::alloc::GlobalAlloc;
     use core::alloc::Layout;
     use core::ffi::c_void;
+    use efi::*;
 
     use core::ptr::null_mut;
 
@@ -137,7 +138,7 @@ pub mod uefi {
             let mode = unsafe { &*(*gop).mode };
             let info = unsafe { &*(*mode).info };
 
-            println!("Pixel format is: {:?}", info.pixel_format);
+            //println!("Pixel format is: {:?}", info.pixel_format);
             Ok(FrameBuffer {
                 base: (mode.frame_buffer_base),
                 size: (mode.frame_buffer_size),
@@ -147,7 +148,7 @@ pub mod uefi {
                 format: (info.pixel_format),
             })
         }
-        /// Exit boot services and cache information for OS
+        /// Exit boot services and cache information for kernel
         #[inline]
         fn exit(&self, parent_handler: Handle) -> Result<EfiSuccess, EfiErr> {
             // We call get memory map twice, first time to initlize the map size, then we allocate a buffer
@@ -206,7 +207,7 @@ pub mod uefi {
                     key,
                 ));
                 if status.is_err() {
-                    println!("3");
+                    println!("Something went wrong");
                     return Err(status.unwrap_err());
                 }
             };
