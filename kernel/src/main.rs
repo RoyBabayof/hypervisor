@@ -4,15 +4,24 @@
 mod panic;
 use core::arch::asm;
 
-use vgaDriver::print;
-use vgaDriver::types::Color;
+use vga_driver::print;
+use vga_driver::types::Color;
 
 /// main kernel function, returns never, kernel never stops running!
 #[unsafe(link_section = ".start")]
 #[unsafe(no_mangle)] // Don't mess with the signature of our function
-extern "C" fn kernelmain() -> ! {
-    unsafe { asm!("mov rbx, rax") }
-    print("hello world", Color::White);
+extern "C" fn kernelmain(boot_info: *const efi::OsInfo) -> ! {
+    for_debug(boot_info);
+
+    let raw_boot_info = unsafe { *boot_info };
+    let uefi_memory_map = unsafe { &*raw_boot_info.map };
+    let graphics_frame_buffer = unsafe { &*&raw_boot_info.graphics_frame_buffer };
     loop {}
+}
+fn for_debug(boot_info: *const efi::OsInfo) {
+    unsafe { asm!("mov rbx, rax") }
+    // Set as physical address to pass to register
+    let info = boot_info as u64;
+    unsafe { asm!("mov rdx,{info}",info = in(reg) info) };
 }
 // objdump -D -b binary -m i386:x86-64 -M intel --adjust-vma=0x06a42020 ../target/x86_64-unknown-none/debug/kernel | less

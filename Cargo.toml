@@ -1,9 +1,9 @@
 [workspace]
-members = ["kernel","bootloader","crates/vgaDriver", "crates/allocator", "crates/efi"]
+members = ["kernel","bootloader","crates/vga_driver", "crates/allocator", "crates/efi"]
 resolver = "2"
 
 [workspace.dependencies]
-vgaDriver = { path = "crates/vgaDriver" }
+vga_driver = { path = "crates/vga_driver" }
 allocator = { path = "crates/allocator" }
 kernel = { path = "kernel" }
 efi = {path = "crates/efi"}

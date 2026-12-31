@@ -40,18 +40,17 @@ impl<'a> Iterator for MemoryMap<'a> {
         Some(item)
     }
 }
+#[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct OsInfo<'a> {
-    signature: u16,
-    systable: *const FrameBuffer,
-    map: *const MemoryMap<'a>,
+    pub graphics_frame_buffer: *const FrameBuffer,
+    pub map: *const MemoryMap<'a>,
 }
 
 impl<'a> OsInfo<'a> {
-    pub fn new(systable: *const FrameBuffer, map: *const MemoryMap<'a>) -> Self {
+    pub fn new(graphics_frame_buffer: *const FrameBuffer, map: *const MemoryMap<'a>) -> Self {
         Self {
-            signature: 0x7182,
-            systable,
+            graphics_frame_buffer,
             map,
         }
     }

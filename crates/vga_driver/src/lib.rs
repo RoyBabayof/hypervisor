@@ -5,7 +5,6 @@ use crate::{
     constants::VDA_TEXT_BUFFER_ADDRESS,
     types::{Attribute, Color, VgaChar},
 };
-
 mod constants;
 pub mod types;
 

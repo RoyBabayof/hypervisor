@@ -75,8 +75,11 @@ pub mod uefi {
         table_entries_count: usize,
         configuration_table: *mut EfiConfigurationTable,
     }
-    fn jmp_kernel(ptr_to_jmp: *mut u8) -> ! {
+    fn jmp_kernel(ptr_to_jmp: *mut u8, boot_info: *const OsInfo) -> ! {
         unsafe {
+            // Set rdi register (kmain argument first register) to boot info
+            let info = boot_info as u64;
+            core::arch::asm!("mov rdi, {info}",info = in(reg) info);
             // Make pointer a full physical address
             let ptr = ptr_to_jmp as u64;
             // Put pointer into a general purpose register for later usage
@@ -116,9 +119,8 @@ pub mod uefi {
             let file_memory = self.load_kernel_image(parent_handler, &path);
             println!("{:?}", file_memory);
             println!("exiting boot!");
-            self.exit(parent_handler)
-                .expect("exit_boot_services failed");
-            jmp_kernel(file_memory.unwrap())
+            let os_info = self.exit(parent_handler).unwrap();
+            jmp_kernel(file_memory.unwrap(), os_info)
         }
         pub fn get_vga_info(&self) -> Result<FrameBuffer, EfiErr> {
             // Get grapics protocol
@@ -150,7 +152,7 @@ pub mod uefi {
         }
         /// Exit boot services and cache information for kernel
         #[inline]
-        fn exit(&self, parent_handler: Handle) -> Result<EfiSuccess, EfiErr> {
+        fn exit(&self, parent_handler: Handle) -> Result<*const OsInfo, EfiErr> {
             // We call get memory map twice, first time to initlize the map size, then we allocate a buffer
             // then we call get memory map again this time expecting the actual memory map as an answer
             let mut map = null_mut();
@@ -172,6 +174,7 @@ pub mod uefi {
             };
             // Allocate space one last time before locking in the memory map
             let raw = self.alloc_cache_space();
+            println!("os info physical address memory: {:?}", raw);
 
             // Allocate buffer with extra space to not recieve BUFFER_TOO_SMALL err
             map_size = map_size * 2;
@@ -211,7 +214,7 @@ pub mod uefi {
                     return Err(status.unwrap_err());
                 }
             };
-            Ok(EfiSuccess::SUCCESS)
+            Ok(raw)
         }
         #[inline]
         fn load_kernel_image(&self, parent_handler: Handle, path: &str) -> Result<*mut u8, EfiErr> {

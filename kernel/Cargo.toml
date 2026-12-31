@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-vgaDriver = {workspace = true}
+vga_driver = {workspace = true}
+efi = {workspace = true}
 # remove test, was causing problem with the panic handler
 [[bin]]
 name = "kernel"

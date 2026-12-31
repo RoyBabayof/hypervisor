@@ -1,4 +1,4 @@
-use uefi_raw::{Status, newtype_enum, table::boot::MemoryDescriptor};
+use uefi_raw::{Status, newtype_enum};
 
 // This enum was modified from the uefi_raw crate to fit better inside a Result type wrapper
 pub fn resultify_status(status: Status) -> Result<EfiSuccess, EfiErr> {
