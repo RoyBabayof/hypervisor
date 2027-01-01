@@ -1,4 +1,4 @@
-use crate::{Color, color};
+use crate::{Color, color, constants::BLACK_COLOR_CODE};
 
 #[repr(C)]
 pub struct Location {
@@ -33,7 +33,7 @@ impl Bounds {
 }
 
 pub struct Screen {
-    current_line_offset: usize,
+    pub current_line_offset: usize,
     bounds: Bounds,
     defualt_text_color: u32,
     pixel_format: uefi_raw::protocol::console::GraphicsPixelFormat,
@@ -69,12 +69,31 @@ impl Screen {
         }
         self.current_line_offset = 0;
     }
-    pub fn draw_pixel(&self, location: Location, color: Color) {
+    pub fn draw_pixel(&mut self, location: Location, color_code: u32) {
         unsafe {
             self.buffer
                 .add(location.buffer_offest)
-                .write_volatile(get_color_code(self.pixel_format, color));
+                .write_volatile(color_code);
         }
+        self.current_line_offset += location.buffer_offest;
+    }
+    #[inline]
+    pub fn draw_pixel_from_offset(&mut self, color_code: u32) {
+        unsafe {
+            self.buffer
+                .add(self.current_line_offset)
+                .write_volatile(color_code);
+        }
+        self.current_line_offset += 1;
+    }
+    pub fn get_pixel_format(&self) -> uefi_raw::protocol::console::GraphicsPixelFormat {
+        self.pixel_format
+    }
+    pub fn newline_pixel(&mut self) {
+        self.current_line_offset += self.bounds.line_max_length - 8;
+    }
+    pub fn newline(&mut self) {
+        self.current_line_offset += self.bounds.line_max_length * 8;
     }
 }
 pub fn get_color_code(

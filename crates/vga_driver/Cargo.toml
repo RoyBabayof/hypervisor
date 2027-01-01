@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 efi = {workspace=true}
 uefi-raw = "0.18.0"
+font8x8 = { version = "0.3", default-features = false, features = ["unicode"] }

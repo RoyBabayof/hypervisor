@@ -5,6 +5,7 @@ mod panic;
 use core::arch::asm;
 
 use vga_driver::color::Color;
+use vga_driver::console::Console;
 use vga_driver::screen::Screen;
 
 /// main kernel function, returns never, kernel never stops running!
@@ -16,8 +17,23 @@ extern "C" fn kernelmain(boot_info: *const efi::OsInfo) -> ! {
     let uefi_memory_map = unsafe { &*raw_boot_info.map };
     let graphics_frame_buffer = raw_boot_info.graphics_frame_buffer;
 
-    let mut screen = Screen::new_from_efi_frame(&graphics_frame_buffer, Color::White);
-    screen.clear();
+    let mut console = Console::new_from_efi(
+        &graphics_frame_buffer,
+        Color::White,
+        font8x8::BASIC_FONTS,
+        8,
+    );
+    let t = "Hello world".chars();
+    console.screen.clear();
+    for char in t.into_iter() {
+        console.print_char(
+            char,
+            vga_driver::screen::get_color_code(
+                console.screen.get_pixel_format(),
+                Color::LightGreen,
+            ),
+        );
+    }
 
     unsafe { asm!("mov rdx,{address}",address = in(reg) graphics_frame_buffer.base as u64) }
     loop {}
