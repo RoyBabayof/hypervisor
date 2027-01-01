@@ -1,5 +1,13 @@
-// This enum was modified from the uefi_raw crate to fit better inside a Result type wrapper
 use uefi_raw::{Status, newtype_enum};
+
+// This enum was modified from the uefi_raw crate to fit better inside a Result type wrapper
+pub fn resultify_status(status: Status) -> Result<EfiSuccess, EfiErr> {
+    if status.is_error() {
+        Err(status.try_into().unwrap())
+    } else {
+        Ok(status.try_into().unwrap())
+    }
+}
 
 newtype_enum! {
 /// UEFI uses status codes in order to report successes, errors, and warnings.
@@ -165,13 +173,6 @@ impl TryFrom<Status> for EfiSuccess {
     }
 }
 
-pub fn resultify_status(status: Status) -> Result<EfiSuccess, EfiErr> {
-    if status.is_error() {
-        Err(status.try_into().unwrap())
-    } else {
-        Ok(status.try_into().unwrap())
-    }
-}
 const STRING_BUFFER_SIZE: usize = 512;
 //
 
@@ -186,11 +187,15 @@ impl EfiStringBuffer {
             buffer: [0; STRING_BUFFER_SIZE],
         }
     }
-    pub fn len(&self) {
-        self.char_amount;
+    pub fn len(&self) -> usize {
+        self.char_amount
     }
     pub fn as_ptr(&self) -> *const u16 {
         self.buffer.as_ptr()
+    }
+
+    pub fn as_mut_ptr(&mut self) -> *mut u16 {
+        self.buffer.as_mut_ptr()
     }
     pub fn write(&mut self, text: &str) {
         let mut c = text.encode_utf16();

@@ -1,0 +1,23 @@
+[package]
+name = "kernel"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+vga_driver = {workspace = true}
+efi = {workspace = true}
+uefi-raw = "0.18.0"
+font8x8 = { version = "0.3", default-features = false, features = ["unicode"] }
+
+# remove test, was causing problem with the panic handler
+[[bin]]
+name = "kernel"
+path = "src/main.rs"
+test = false
+bench = false
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
