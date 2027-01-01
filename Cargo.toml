@@ -1,5 +1,5 @@
 [workspace]
-members = ["kernel","bootloader","crates/vga_driver", "crates/allocator", "crates/efi"]
+members = ["kernel","bootloader","crates/vga_driver", "crates/allocator", "crates/efi", "crates/thread_safe"]
 resolver = "2"
 
 [workspace.dependencies]

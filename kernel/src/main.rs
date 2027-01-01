@@ -28,10 +28,7 @@ extern "C" fn kernelmain(boot_info: *const efi::OsInfo) -> ! {
     for char in t.into_iter() {
         console.print_char(
             char,
-            vga_driver::screen::get_color_code(
-                console.screen.get_pixel_format(),
-                Color::LightGreen,
-            ),
+            vga_driver::screen::get_color_code(console.screen.get_pixel_format(), Color::White),
         );
     }
 
